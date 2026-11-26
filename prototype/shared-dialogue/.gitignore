@@ -1,0 +1,11 @@
+.venv/
+.venv-hardware/
+__pycache__/
+runtime/
+.pytest_cache/
+.env
+.env.*
+!.env.example
+*.private.json
+*.key
+*.pem

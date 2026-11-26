@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双身体控制台</title><link rel="stylesheet" href="/static/panel.css"><link rel="stylesheet" href="/static/studio.css"></head>
+<body data-ui="panel" data-audience="researcher">
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><path d="M14 15 L13 3" class="antenna"/><path d="M34 15 L38 3.5" class="antenna"/><path d="M12.2 12 h3 M12.4 10 h3 M35.6 12 h-3 M36.2 10 h-3" class="coil"/><rect x="7" y="14" width="34" height="25" rx="9" class="head"/><circle cx="17" cy="27" r="5.6" class="eye"/><circle cx="31" cy="27" r="5.6" class="eye"/><path d="M22.6 27 h2.8" class="bridge"/><circle cx="19" cy="25" r="1.7" class="glint"/><circle cx="33" cy="25" r="1.7" class="glint"/><path d="M12 45 q12 -8 24 0" class="base"/></svg>
+    <div><h1>双身体控制台</h1></div>
+  </div>
+  <div class="top-actions">
+    <div class="nav-menu-wrap" id="nav_menu_wrap">
+      <button type="button" id="nav_menu_btn" class="soft nav-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="nav_menu_popover" aria-label="切换页面">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.2h11M2.5 8h11M2.5 11.8h11"/></svg>
+        <span id="nav_menu_label">工作台</span>
+      </button>
+      <nav class="nav-menu-popover" id="nav_menu_popover" role="menu" aria-label="页面切换" hidden>
+        <button type="button" role="menuitem" id="tab_studio" aria-controls="panel_studio" data-tab="studio" aria-current="page"><span>对话与编排</span><i class="tab-dot" id="dot_studio"></i></button>
+        <button type="button" role="menuitem" id="tab_library" aria-controls="panel_library" data-tab="library"><span>作品库</span><span class="nav-badge" id="nav_library_count"></span></button>
+        <span class="nav-menu-sep">控制与配置</span>
+        <button type="button" role="menuitem" id="tab_console" aria-controls="panel_console" data-tab="console"><span>动作控制</span><i class="tab-dot" id="dot_console"></i></button>
+        <button type="button" role="menuitem" id="tab_settings" aria-controls="panel_settings" data-tab="settings"><span>设置与记录</span><i class="tab-dot" id="dot_devices"></i></button>
+      </nav>
+    </div>
+    <button type="button" id="team_chip" class="team-chip" aria-haspopup="dialog"><span class="team-chip-label">小组</span><span id="team_chip_text">填写编号</span></button>
+    <span class="pill state-pill" id="state">读取状态</span>
+    <button type="button" id="auto_permit_toggle" class="soft auto-permit-btn" aria-pressed="false" title="开启后，实机动作免逐次弹窗确认；Go2 仍保留底层遥测站稳检查">⚡ 自动授权</button>
+    <button id="pause" class="soft" title="暂停场次">⏸ 暂停</button>
+    <button id="stop" class="danger" title="停止全部语音与动作输出">⏹ 停止</button>
+  </div>
+</header>
+<p id="notice" role="status">正在读取工作台状态…</p>
+<!-- Go2 站稳确认：全页唯一入口（动作控制、编排设计的实机执行都在这里确认） -->
+<div class="go2-note observe go2-observe-bar" id="console_go2_observe" role="alert" hidden>
+  <p id="console_go2_observe_text">Go2 本次动作结果未确认</p>
+  <div class="row"><button type="button" class="soft" id="console_go2_observed">✅ 动作完整、已站稳</button><button type="button" class="soft" id="console_go2_unobserved">没看到，记为未观察</button></div>
+</div>
+
+<div class="layout">
+  <!-- 左栏：3D 舞台（同步承担编排动作预演） + 身体切换 + 极简实时通话 -->
+  <aside class="stage-column">
+    <section class="card stage-card">
+      <div class="stage" id="stage" aria-label="两个身体的 3D 状态与动作预演">
+        <div class="stage-fallback" aria-hidden="true"><span>🤖</span><span>🐕</span></div>
+        <div class="stage-badges"><span id="stage_mode" class="badge">排练</span><span id="stage_woz" class="badge woz" hidden>接管中</span><span id="stage_motion_woz" class="badge woz" hidden>WoZ</span></div>
+        <div id="stage_preview_tag" class="stage-preview-tag" hidden></div>
+        <div class="stage-foot-badges"><span id="body" class="badge body-badge">—</span><span id="session" class="stage-session"></span></div>
+        <div id="stage_bubble" class="bubble" hidden></div>
+      </div>
+      <div class="body-switch">
+        <button id="reachy" class="body-chip mini"><span class="chip-icon">🤖</span><span><strong>Mini</strong><small>桌前</small></span></button>
+        <button id="go2" class="body-chip dog"><span class="chip-icon">🐕</span><span><strong>Go2</strong><small>步行</small></span></button>
+      </div>
+      <div class="stage-meta-row">
+        <div id="stage_devices" class="device-dots" aria-live="polite"></div>
+        <label class="check toggle compact-toggle" title="切换身体后由新身体自然承接话题"><input id="handoff_continue" type="checkbox" checked><span>换后接续</span></label>
+      </div>
+      <div class="scene-tools" data-audience="researcher">
+        <input id="group" value="TEST" maxlength="40" aria-label="场次代号" placeholder="场次代号">
+        <button id="new" class="soft">✨ 新场次</button>
+      </div>
+
+      <!-- 极简实时对话区（直接融入左栏，与右侧编排设计同屏协作） -->
+      <section class="chat-hub" id="panel_chat" data-voice="live" aria-label="实时对话">
+        <div class="chat-hub-head">
+          <div class="voicebar" id="voicebar" data-kind="idle">
+            <canvas id="wave" aria-hidden="true"></canvas>
+            <p id="wave_label" class="wave-label">安静中</p><p id="wave_time" class="wave-time"></p>
+          </div>
+          <div class="segmented voice-mode compact" role="group" aria-label="对话方式">
+            <button type="button" data-voice-mode="live" class="active" title="实时语音通话">⚡</button>
+            <button type="button" data-voice-mode="ptt" title="按键录音或打字">🎙</button>
+          </div>
+        </div>
+
+        <!-- 已同步到通话模型的编排情景微标（点击 × 取消同步） -->
+        <div class="rehearsal-pill" id="rehearsal_pill" hidden>
+          <span class="rehearsal-pill-text" id="rehearsal_pill_text"></span>
+          <button type="button" id="rehearsal_close" class="rehearsal-pill-close" title="停止情景同步" aria-label="停止情景同步">✕</button>
+        </div>
+
+        <button type="button" id="last_turn" class="last-turn" aria-haspopup="dialog" aria-controls="history_dialog">
+          <span id="last_meta" class="last-meta">💬</span><span id="last_text" class="last-text">还没有对话</span><span id="last_count" class="last-count">全部 ›</span>
+        </button>
+        <div class="row playback"><button id="play" class="soft" hidden>▶ 播放回复</button><button id="confirm_audible" class="soft" data-audience="researcher" hidden>👂 确认播完</button></div>
+
+        <div class="dock">
+          <!-- 回复联动动作保留隐藏节点给 motion.js -->
+          <div class="linked-control" hidden><input type="checkbox" id="dialogue_link"><select id="dialogue_preset" aria-label="本次联动"><option value="">仅语音 · 不带动作</option></select><p id="dialogue_link_hint"></p></div>
+
+          <div class="live-bar" id="live_bar">
+            <div class="live-main" id="agent_mode_bar" data-agent-active="false" data-autonomy-level="manual">
+              <button type="button" id="live_call" class="call-btn" data-active="false"><span class="call-icon">📞</span><span id="live_call_label">开始通话</span></button>
+              <div class="segmented agent-mode-switch" role="group" aria-label="表达触发模式">
+                <button type="button" id="agent_mode_manual" data-agent-mode="manual" aria-pressed="true" title="由人决定何时触发表达">🎭 手动</button>
+                <button type="button" id="agent_mode_on" data-agent-mode="agent" aria-pressed="false" title="由单模型自主调度作品库安全方案">🤖 Agent</button>
+              </div>
+            </div>
+            <div class="live-status-row">
+              <p id="live_status" class="live-status" role="status">点“开始通话”，开口即聊。</p>
+              <button type="button" id="live_cut" class="soft live-cut" data-audience="researcher" disabled>✋ 打断</button>
+              <button type="button" class="soft agent-expr-stop" id="agent_expr_stop" hidden>■ 停</button>
+            </div>
+            <div class="agent-inline-warn" id="agent_model_warn_row" hidden>
+              <p class="agent-model-warn" id="agent_model_warn"></p>
+              <div class="agent-inline-actions">
+                <button type="button" class="soft" id="agent_goto_studio">去编排</button>
+                <button type="button" class="soft" id="agent_warn_library">作品库</button>
+              </div>
+            </div>
+            <div class="agent-live-banner" id="agent_live_banner" hidden>
+              <div class="agent-live-fig" id="agent_live_figure" aria-hidden="true"></div>
+              <div class="grow-min">
+                <strong id="agent_live_title"></strong>
+                <p class="hint" id="agent_live_detail"></p>
+              </div>
+            </div>
+
+            <!-- 底部单行互斥抽屉入口（全部默认收起） -->
+            <div class="dock-footer" id="dock_footer">
+              <button type="button" class="dock-tab" id="agent_autonomy_toggle" data-dock-drawer="autonomy" aria-expanded="false" aria-controls="agent_autonomy_strip" hidden>
+                <span class="dock-tab-label" id="agent_autonomy_tab_label">✨ 自主</span><i class="dock-caret" aria-hidden="true">▾</i>
+              </button>
+              <button type="button" class="dock-tab" id="agent_repertoire_toggle" data-dock-drawer="repertoire" aria-expanded="false" aria-controls="agent_repertoire">
+                <span class="dock-tab-label">📋 方案</span><span class="dock-tab-meta" id="agent_mode_summary">0</span><i class="dock-caret" aria-hidden="true">▾</i>
+              </button>
+              <button type="button" class="dock-tab" id="live_opts_toggle" data-dock-drawer="opts" data-audience="researcher" aria-expanded="false" aria-controls="live_opts_fold">
+                <span class="dock-tab-label">🎛 收音</span><span class="dock-tab-meta" id="live_opts_tab_meta">智能抗噪</span><i class="dock-caret" aria-hidden="true">▾</i>
+              </button>
+              <button type="button" class="dock-tab" id="motion_context_toggle" data-dock-drawer="motion" data-audience="researcher" aria-expanded="false" aria-controls="motion_context">
+                <span class="dock-tab-label">🎭 状态</span><span class="dock-tab-meta" id="motion_context_tab_meta">未触发</span><i class="dock-caret" aria-hidden="true">▾</i>
+              </button>
+            </div>
+
+            <!-- 抽屉 1：Agent 自主程度（点击「自主」展开，默认收起） -->
+            <div class="agent-autonomy-strip dock-drawer" id="agent_autonomy_strip" hidden>
+              <div class="segmented agent-autonomy-switch" role="group" aria-label="Agent 自主程度">
+                <button type="button" id="agent_level_reactive" data-autonomy-level="reactive" aria-pressed="true" title="对话回复时自主挑选匹配方案">🤖 伴随</button>
+                <button type="button" id="agent_level_presence" data-autonomy-level="presence" aria-pressed="false" title="含伴随回应 + 倾听/思考微态与在场呼吸">✨ 在场</button>
+                <button type="button" id="agent_level_proactive" data-autonomy-level="proactive" aria-pressed="false" title="含自主在场 + 沉默超时轻柔关心一次">🌱 主动</button>
+              </div>
+              <label class="agent-proactive-opt" id="agent_proactive_row" hidden><span>沉默</span>
+                <select id="agent_proactive_seconds" aria-label="沉默多久主动关心">
+                  <option value="15">15 秒</option>
+                  <option value="25" selected>25 秒</option>
+                  <option value="40">40 秒</option>
+                  <option value="60">60 秒</option>
+                </select><span>主动关心</span>
+              </label>
+            </div>
+
+            <!-- 抽屉 2：方案与风险清单 -->
+            <div class="agent-repertoire dock-drawer" id="agent_repertoire" hidden>
+              <div class="agent-rep-grid" id="agent_rep_grid">
+                <div class="agent-rep-col ok">
+                  <div class="agent-rep-col-head"><strong id="agent_eligible_title">可调用方案</strong><button type="button" class="soft" id="agent_goto_library">作品库</button></div>
+                  <ul class="agent-rep-list" id="agent_eligible_list"></ul>
+                  <div class="agent-safe-foot" id="agent_safe_foot" hidden><span id="agent_safe_foot_text"></span><button type="button" class="soft" id="agent_safe_inspect">动作库</button></div>
+                </div>
+                <div class="agent-rep-col warn" id="agent_excluded_col">
+                  <div class="agent-rep-col-head"><strong id="agent_excluded_title">受保护</strong><button type="button" class="soft" id="agent_inspect_blocked">动作库</button></div>
+                  <ul class="agent-rep-list" id="agent_excluded_list"></ul>
+                  <div class="agent-blocked-actions" id="agent_blocked_actions"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 抽屉 3：收音与抗噪（研究人员） -->
+            <details class="dock-fold dock-drawer live-opts-fold" id="live_opts_fold" data-audience="researcher">
+              <summary class="sr-only"><span class="dock-fold-title">收音与抗噪</span><span id="live_opts_summary" class="dock-fold-meta">智能抗噪 · 600 ms · 阈值 0.70 · 降噪 20%</span></summary>
+              <div class="live-opts" data-audience="researcher">
+                <section class="live-opts-bar" aria-label="打断与检测模式">
+                  <label class="check toggle"><input type="checkbox" id="live_barge"><span>允许打断</span></label>
+                  <label class="inline-opt" title="智能抗噪会过滤环境杂音和无意义语气词"><span>检测</span><select id="live_vad_type"><option value="semantic_vad">智能抗噪</option><option value="server_vad">纯声学</option></select></label>
+                </section>
+                <label class="slider" title="说完停顿多久算一句结束"><span class="slider-head"><span>断句停顿</span><b id="live_silence_value">600 ms</b></span><input type="range" id="live_silence" min="400" max="1200" step="100" value="600" aria-describedby="live_silence_value"></label>
+                <label class="slider" title="越高越不易被环境噪音误触发"><span class="slider-head"><span>抗噪阈值</span><b id="live_threshold_value">0.70</b></span><input type="range" id="live_threshold" min="0.2" max="0.95" step="0.05" value="0.7" aria-describedby="live_threshold_value"></label>
+                <label class="slider" title="低于此值的底噪先静音再发送"><span class="slider-head"><span>降噪门限</span><b id="live_noise_gate_value">20%</b></span><input type="range" id="live_noise_gate" min="0" max="100" step="5" value="20" aria-describedby="live_noise_gate_value"></label>
+              </div>
+            </details>
+          </div>
+
+          <!-- 抽屉 4：动作上下文与链路状态（研究人员） -->
+          <details class="dock-fold dock-drawer motion-context" id="motion_context" data-audience="researcher">
+            <summary class="sr-only" title="实时通话参考的动作能力与最近动作"><span id="motion_context_title" class="dock-fold-title">动作上下文</span><span id="motion_context_control" class="mc-chip"></span><span id="motion_context_last" class="mc-last">还没有触发动作</span></summary>
+            <div class="motion-context-body">
+              <div class="mc-info-block">
+                <p id="voice" class="mc-info-line" data-audience="researcher">声线：正在读取</p>
+                <p id="mode" class="mc-info-line" data-audience="researcher"></p>
+                <p id="output_description" class="mc-info-line" data-audience="researcher"></p>
+              </div>
+              <ul class="mc-status-row" id="motion_context_status" hidden><li id="motion_context_link"></li><li id="motion_context_permission"></li></ul>
+              <p id="motion_context_empty" class="hint">正在读取动作状态…</p>
+              <ul class="motion-context-list" id="motion_context_actions" aria-label="当前身体的动作" hidden></ul>
+              <p id="motion_context_agent" class="agent-slot">工作坊模式：动作由现场人工触发。</p>
+            </div>
+          </details>
+
+          <form id="input" class="composer">
+            <label class="sr-only" for="text">用户输入</label>
+            <textarea id="text" rows="2" maxlength="2000" placeholder="输入对话内容…"></textarea>
+            <div class="row composer-actions">
+              <button id="record" type="button" class="mic">🎙 录音</button>
+              <button id="voice_stop" type="button" class="soft" data-audience="researcher" title="停止语音">🔇</button>
+              <button id="retry" type="button" class="soft" data-audience="researcher" title="重新回复">↻</button>
+              <button id="send" type="submit" class="primary">发送 ➜</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </section>
+  </aside>
+
+  <!-- 右主区：核心编排设计（默认展示），或从顶栏展开菜单切换的 作品库 / 动作控制 / 设置与记录 -->
+  <main class="console">
+    <!-- 编排设计：主工作台核心板块 -->
+    <section class="card panel studio-panel" id="panel_studio" aria-label="编排设计">
+      <div class="studio-top">
+        <div class="studio-title">
+          <h2>编排设计</h2>
+          <span id="studio_version" class="pill subtle">新草稿</span>
+          <span id="studio_saved_state" class="hint" hidden></span>
+          <p id="studio_status" class="studio-status" role="status"></p>
+        </div>
+        <div class="row studio-top-actions">
+          <button type="button" id="studio_rehearse" class="soft rehearse-sync-btn" aria-pressed="false" title="将当前方案的意图、空间与语气同步给左侧实时通话模型">💬 同步情景</button>
+          <label class="check ai-switch toggle" data-audience="researcher" title="开启/关闭 AI 草稿与开放问题"><input type="checkbox" id="studio_ai_toggle" role="switch" checked><span>AI 辅助</span></label>
+          <button type="button" id="studio_help" class="soft icon-btn" aria-haspopup="dialog" title="使用说明" aria-label="使用说明">?</button>
+          <span class="tb-sep" aria-hidden="true"></span>
+          <button type="button" id="studio_new" class="soft" title="新建空白方案">＋ 新建</button>
+          <button type="button" id="studio_save" class="primary">保存版本</button>
+        </div>
+      </div>
+      <div class="studio-brief">
+        <label class="studio-name"><span class="field-label">方案名称</span><input id="studio_name" maxlength="80" placeholder="方案名称（可选）"></label>
+        <label class="studio-intent"><span class="field-label">想表达的意思</span><input id="studio_intent" maxlength="500" placeholder="触发时刻 / 表达意图（例：用户停顿思考时，安静等一等）"></label>
+        <label class="studio-moment" title="自主触发场景：Agent 在什么时刻调用"><span class="field-label">触发时刻</span><select id="studio_moment"><option value="reply">💬 对话回应</option><option value="listening">👂 倾听反馈</option><option value="thinking">💭 思考等待</option><option value="idle">🌙 安静陪伴</option></select></label>
+      </div>
+      <div class="studio-toolbar" aria-label="3D 预演与轨道控制">
+        <div class="studio-tb-group">
+          <button type="button" id="studio_play" class="primary icon-btn play-btn" title="在左侧 3D 舞台预览（空格）" aria-label="3D 预览">▶</button>
+          <button type="button" id="studio_stop" class="soft icon-btn" disabled title="停止预览" aria-label="停止" hidden>■</button>
+          <div class="segmented compact" id="studio_play_mode" role="group" aria-label="播放方式">
+            <button type="button" data-play-mode="sync" class="active" aria-pressed="true" title="两个身体同时播放">同时</button>
+            <button type="button" data-play-mode="seq" aria-pressed="false" title="Mini 做完再到 Go2">先后</button>
+          </div>
+          <span class="transport-time"><small>时长</small> <span id="studio_time">0s</span></span>
+          <label class="check tb-check toggle" title="0.5 倍慢放"><input type="checkbox" id="studio_slow" role="switch"><span>慢放 0.5×</span></label>
+          <label class="check tb-check toggle" title="预览音效"><input type="checkbox" id="studio_sound_on" role="switch" checked><span>提示音</span></label>
+        </div>
+        <div class="studio-tb-group studio-tb-right">
+          <div class="segmented compact" id="studio_lane_view" role="group" aria-label="身体显示切换">
+            <button type="button" data-lane-view="both" class="active" aria-pressed="true">双身体</button>
+            <button type="button" data-lane-view="reachy" aria-pressed="false">仅 Mini</button>
+            <button type="button" data-lane-view="go2" aria-pressed="false">仅 Go2</button>
+          </div>
+          <button type="button" id="studio_run_both" class="soft robot-run-both" hidden title="在机器人上依次运行 Mini → Go2（实机会动）">▶ 双机运行</button>
+          <button type="button" id="studio_run_stop" class="soft danger-text" hidden>■ 停止</button>
+          <button type="button" id="studio_ask_go" class="ghost-link mini-btn" disabled hidden title="两个身体都有草稿后可向 AI 获取 2 个开放问题">💡 开放问题</button>
+        </div>
+      </div>
+      <ol id="studio_ask_out" class="ask-out" hidden></ol>
+      <div id="studio_lanes" class="studio-lanes"></div>
+      <section id="studio_inspector" class="studio-inspector" aria-live="polite" hidden></section>
+      <details class="studio-reasons" id="studio_reasons">
+        <summary>联系、差异与理由 · 备选方案<small>可选</small></summary>
+        <div class="studio-reasons-body">
+          <label>延续与差异的理由<textarea id="studio_continuity" rows="2" maxlength="1000" placeholder="例：两边都先停一下再回应；Go2 不点头，改成放慢节奏。"></textarea></label>
+          <label>未采用的备选方案<textarea id="studio_alternatives" rows="2" maxlength="1000" placeholder="例：Go2 转身容易挡路，未采用。"></textarea></label>
+        </div>
+      </details>
+    </section>
+
+    <!-- 作品库：从顶栏展开菜单进入 -->
+    <section class="card panel library-panel" id="panel_library" aria-label="作品库" hidden>
+      <div class="panel-head"><div class="title-row"><button type="button" class="soft back-btn" data-back-workspace>← 工作台</button><h2>作品库</h2><span id="library_count" class="pill subtle">0 个方案</span></div>
+        <div class="row"><button type="button" id="library_export_csv" class="soft">⬇ 导出 CSV</button><button type="button" id="library_export_json" class="soft">⬇ 导出 JSON</button></div></div>
+      <div class="library-tools">
+        <div class="segmented" role="group" aria-label="显示哪些方案"><button type="button" data-library-filter="team" aria-pressed="true">本组</button><button type="button" data-library-filter="all" aria-pressed="false">全部小组</button></div>
+        <div class="segmented" role="group" aria-label="按 Agent 可执行性筛选"><button type="button" data-library-agent-filter="all" aria-pressed="true">全部</button><button type="button" data-library-agent-filter="agent_ok" aria-pressed="false">🤖 可执行</button><button type="button" data-library-agent-filter="agent_blocked" aria-pressed="false">⚠ 受保护</button></div>
+        <label class="library-search"><span class="sr-only">搜索方案</span><input type="search" id="library_search" placeholder="搜索名称、意图或编号"></label>
+      </div>
+      <div id="library_list" class="library-list"></div>
+    </section>
+
+    <!-- 动作控制：研究人员从顶栏展开菜单进入 -->
+    <section class="card panel console-panel" id="panel_console" aria-label="动作控制" hidden>
+      <div class="panel-head"><div class="title-row"><button type="button" class="soft back-btn" data-back-workspace>← 工作台</button><h2>动作控制</h2><span class="tip" tabindex="0" data-tip="现场操作者负责实机许可、Go2 单独动作的现场确认和停止。">ⓘ</span><span id="console_summary" class="pill subtle">读取中…</span></div>
+        <div class="segmented control-mode" id="motion_control_switch" role="group" aria-label="动作由谁控制" hidden>
+          <button type="button" id="motion_control_agent" data-control="agent" aria-pressed="true" title="动作交给 Agent；人工动作按钮锁定">🤖 Agent</button>
+          <button type="button" id="motion_control_woz" data-control="woz" aria-pressed="false" title="解锁完全人工控制；不会挂断实时通话">🎭 WoZ 人工</button>
+        </div></div>
+      <p id="motion_control_note" class="control-note" role="status">读取中…</p>
+      <div class="console-grid">
+        <article class="body-card mini" data-body="reachy" aria-label="Mini">
+          <header class="body-card-head"><span class="chip-icon">🤖</span><div class="grow-min"><h3>Mini · 桌前</h3><p class="hint" data-role="where"></p></div><button type="button" class="call-permit" data-role="call-permit" aria-pressed="false" title="允许本身体在本次实时通话中自主选择已接入动作，挂断后收回">允许通话动作</button><button type="button" class="soft" data-role="switch">切到 Mini</button></header>
+          <ul class="route-list"><li data-role="voice"></li><li data-role="link"></li></ul>
+          <label class="check toggle" title="现场已就绪时打开；本场有效，停止或切换会收回"><input type="checkbox" id="console_mini_arm"><span>允许本场 Mini 实机动作</span></label>
+          <div class="gesture-bar">
+            <span class="gesture-bar-count" data-role="featured-count">常用动作</span>
+            <button type="button" class="soft manage-library-btn" data-open-library="reachy" aria-haspopup="dialog">⚙ 管理动作库</button>
+          </div>
+          <div class="gesture-grid" data-role="gestures"></div>
+        </article>
+        <article class="body-card dog" data-body="go2" aria-label="Go2">
+          <header class="body-card-head"><span class="chip-icon">🐕</span><div class="grow-min"><h3>Go2 · 步行</h3><p class="hint" data-role="where"></p></div><button type="button" class="call-permit" data-role="call-permit" aria-pressed="false" title="允许本身体在本次实时通话中自主选择已接入动作，挂断后收回">允许通话动作</button><button type="button" class="soft" data-role="switch">切到 Go2</button></header>
+          <ul class="route-list"><li data-role="voice"></li><li data-role="link"></li></ul>
+          <div class="go2-note" id="console_go2_permit" hidden>
+            <p id="console_go2_permit_text">确认 Go2 已站稳、周围已清空、遥控器在手边？</p>
+            <div class="row"><button type="button" class="primary" id="console_go2_permit_go">允许这一次并执行</button><button type="button" class="soft" id="console_go2_permit_cancel">取消</button></div>
+          </div>
+          <div class="gesture-bar">
+            <span class="gesture-bar-count" data-role="featured-count">常用动作</span>
+            <button type="button" class="soft manage-library-btn" data-open-library="go2" aria-haspopup="dialog">⚙ 管理动作库</button>
+          </div>
+          <div class="gesture-grid" data-role="gestures"></div>
+        </article>
+      </div>
+      <form id="console_say_form" class="say-box">
+        <div class="say-head"><strong id="console_say_target">让 Mini 说</strong><span class="tip" tabindex="0" data-tip="和模型回复同一个声线；发出时会挂断正在进行的实时通话。⌘/Ctrl + Enter 发送。">ⓘ</span></div>
+        <label class="sr-only" for="console_say_text">要说的话</label>
+        <textarea id="console_say_text" rows="2" maxlength="500" placeholder="例如：我们去走走吧，我换到 Go2 陪你。"></textarea>
+        <div class="row say-actions"><label class="inline">同时做<select id="console_say_motion"><option value="">不带动作</option></select></label>
+          <button type="button" id="console_save_phrase" class="soft">☆ 存为快捷句</button>
+          <button type="submit" class="primary" id="console_say_send">说出来 ➜</button></div>
+        <div id="console_phrases" class="phrase-list" aria-label="快捷句"></div>
+      </form>
+      <details class="fold" id="woz_fold">
+        <summary title="暂停模型自动回复，改为人工回复。注意：会结束正在进行的实时通话。">🗣 对话接管<span id="woz_badge" class="badge woz" hidden>接管中</span></summary>
+        <div class="fold-body">
+          <div class="row"><button id="takeover" class="soft">暂停模型，人工回复</button><button id="resume" class="soft">恢复模型回复</button></div>
+          <div id="manual_area" hidden><label>人工回复<textarea id="manual_text" rows="2" maxlength="500" placeholder="用同一个声线，从当前身体说出这句话"></textarea></label><button id="manual" class="primary">发送人工回复</button></div>
+        </div>
+      </details>
+      <details class="fold" id="motion_checks">
+        <summary title="只读核对：Go2 站立状态与 Mini 运行任务。实机许可在上面的身体卡片里，停止用页面顶部按钮。">🔍 核对与诊断</summary>
+        <div class="fold-body" id="motion_panel">
+          <p id="motion_status" class="status-strip" role="status">读取动作状态…</p>
+          <!-- 旧的重复许可与动作目录：保留元素给 motion.js，不再显示（许可只在身体卡片，停止只在顶部） -->
+          <div class="legacy-motion" hidden>
+          <div class="segmented motion-tabs"><button id="catalog_mini" class="active">🤖 Mini</button><button id="catalog_go2">🐕 Go2</button></div>
+          <div id="mini_catalog"><label class="check toggle"><input type="checkbox" id="motion_arm"><span>允许本场 Mini 实机动作</span></label><div id="mini_presets" class="preset-grid compact"></div></div>
+          <div id="go2_catalog" hidden>
+            <label class="check toggle" title="已站稳、现场清空、遥控器在手边"><input type="checkbox" id="go2_arm"><span>允许选中的 Go2 动作一次</span></label>
+            <div id="go2_presets" class="preset-grid compact"></div>
+            <div class="row" id="go2_recovery" hidden><button id="go2_confirm" class="soft">✅ 动作完整、已站稳</button><button id="go2_unobserved" class="soft">未看到，记为未观察</button></div>
+          </div>
+          <div class="action-footer"><p id="selected_motion" class="hint">选择一个动作</p><div class="row"><button id="motion_play" class="primary">▶ 执行所选动作</button><button id="motion_stop" class="soft">■ 停止动作 / 编排</button></div></div>
+          </div>
+          <div class="row"><button id="go2_readiness" class="soft" title="只读取，不发送运动指令">读取 Go2 站立状态</button><button id="motion_reconcile" class="soft">核对 Mini 运行任务</button></div>
+          <p id="readiness_result" class="hint"></p>
+        </div>
+      </details>
+      <details class="fold sequence-fold" id="sequence_fold">
+        <summary title="研究团队备用的步骤串（含固定语音、切换身体）；不是参与者的编排设计">🎬 步骤串（研究人员备用）<i class="tab-dot" id="dot_sequence"></i></summary>
+        <div class="fold-body sequence-panel">
+          <p class="hint">研究团队备用：带固定语音和切换身体的步骤串。参与者的表达请在“编排设计”里做。每轮最多一个 Go2 动作，检测到站稳后继续，状态不明时停止。</p>
+          <div class="row"><button id="sequence_pair" class="soft">用两台当前选择建立接续草案</button></div>
+          <div class="step-editor">
+            <label>添加什么<select id="step_type"><option value="move">Mini 动作</option><option value="mini_say">Mini 动作＋固定语音</option><option value="go2_move">Go2 动作</option><option value="go2_say">Go2 动作＋固定语音</option><option value="wait">等待</option><option value="say">固定语音</option><option value="switch">切换身体</option></select></label>
+            <label id="step_preset_label">Mini 动作<select id="step_preset"></select></label>
+            <label id="step_go2_label" hidden>Go2 动作<select id="step_go2"></select></label>
+            <label id="step_seconds_label" hidden>等待秒数<input id="step_seconds" type="number" min="0" max="30" step="0.1" value="0.6"></label>
+            <label id="step_text_label" hidden class="wide">固定语音<textarea id="step_text" maxlength="200" rows="2" placeholder="这段文字是人工编排，不冒充模型输出。"></textarea></label>
+            <label id="step_body_label" hidden>目标身体<select id="step_body"><option value="reachy">Mini</option><option value="go2">Go2</option></select></label>
+            <button id="step_add" class="primary">＋ 添加步骤</button>
+          </div>
+          <ol id="sequence_steps" class="timeline"><li class="empty">尚未添加步骤</li></ol>
+          <p id="sequence_go2_hint" class="hint" hidden></p>
+          <p id="sequence_status" class="status-strip" role="status" hidden></p>
+          <div class="sequence-save">
+            <label class="grow">片段名称 / 共同回应意图<input id="sequence_name" maxlength="60" placeholder="例如：准备活动 · 两身体接续草案"></label>
+            <button id="sequence_save" class="soft">💾 保存本机</button>
+            <select id="sequence_saved" aria-label="已保存片段"><option value="">选择已保存片段</option></select>
+            <button id="sequence_load" class="soft">载入</button>
+            <button id="sequence_run" class="primary">▶ 运行编排</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 设置与记录：研究人员从顶栏展开菜单进入 -->
+    <section class="card panel settings-panel" id="panel_settings" aria-label="设置与记录" hidden>
+      <nav class="settings-jump" aria-label="设置与记录分区"><button type="button" class="soft back-btn" data-back-workspace>← 工作台</button><button type="button" class="soft" data-jump="settings_devices">🔌 设备音频</button><button type="button" class="soft" data-jump="settings_model">⚙️ 本机模型</button><button type="button" class="soft" data-jump="settings_log">📋 运行记录</button></nav>
+      <div class="settings-block" id="settings_devices">
+      <div class="panel-head"><div class="title-row"><h2>设备音频</h2><span class="tip" tabindex="0" data-tip="连接和改输出方式不会自动发声。机器人模式只向当前身体发送语音，不改从电脑播放。">ⓘ</span></div></div>
+      <div class="output-row"><label class="grow">全局输出方式（也可在下方按身体分别设置）<select id="output_mode"><option value="preview">全部电脑排练（模拟身体）</option><option value="hardware">全部机器人机身</option><option value="mixed" hidden>混合模式（分身体设置）</option></select></label><button id="apply_output" class="primary">应用到两个身体</button></div>
+      <div class="device-grid">
+        <div class="device mini">
+          <h3>🤖 Reachy Mini · USB Lite <span class="tip" tabindex="0" data-tip="请先在 Reachy Mini Control 中连接 USB／Lite。设置音量时会播放提示音。">ⓘ</span></h3><p id="reachy_device" class="hint device-state">电脑模拟已就绪 · 无需连接真机</p>
+          <label>Mini 运行模式<select id="reachy_output_mode"><option value="preview">电脑模拟（声音与动画走电脑）</option><option value="hardware">机器人机身（实机控制）</option></select></label>
+          <div id="reachy_hw_fields" class="device-hw-fields" hidden>
+          <label>Reachy 播放方式<select id="reachy_audio_path"><option value="usb">指定 Reachy USB 声卡（推荐 Lite）</option><option value="daemon">本机服务文件播放（兼容）</option></select></label>
+          <label>本机服务地址<input id="reachy_url" value="http://127.0.0.1:8000"></label>
+          <div class="row"><button id="connect_reachy" class="primary">连接 Reachy</button><button id="disconnect_reachy" class="soft">断开</button></div>
+          <div class="row volume-row"><label class="grow" title="Reachy 服务设置音量时会播放提示音">机身音量 0–100<input id="reachy_volume" type="number" min="0" max="100" value="50"></label><button id="read_reachy_volume" class="soft">读取</button><button id="set_reachy_volume" class="soft">应用</button></div>
+          </div>
+        </div>
+        <div class="device dog">
+          <h3>🐕 Go2</h3><p id="go2_device" class="hint device-state">电脑模拟已就绪 · 无需连接真机</p>
+          <label>Go2 运行模式<select id="go2_output_mode"><option value="preview">电脑模拟（声音与动画走电脑）</option><option value="hardware">机器人机身（实机控制）</option></select></label>
+          <div id="go2_hw_fields" class="device-hw-fields" hidden>
+          <label>Go2 声音从哪里出<select id="go2_audio_path"><option value="webrtc">Go2 机身喇叭（网线／热点 WebRTC）</option><option value="speaker">本机音箱（如狗背上的蓝牙音箱）</option></select></label>
+          <div id="go2_speaker_fields" hidden><label>本机音箱<select id="go2_speaker"><option value="">先读取本机输出设备</option></select></label>
+            <button id="go2_outputs" class="soft">🔈 读取本机输出设备</button>
+            <label class="check toggle" title="不勾选：只把统一声线送到音箱，Go2 动作用手柄。勾选：再按下面的地址连接机器狗，只用来发送动作。音箱音量在音箱或 Mac 声音设置里调；Reachy 的 USB 声卡不会出现在列表里。"><input type="checkbox" id="go2_motion_link"><span>同时连接机器狗以发送动作（声音仍走音箱）</span></label></div>
+          <div id="go2_link_fields"><label>连接方式<select id="go2_network"><option value="wired">网线</option><option value="ap">AP 热点</option><option value="sta">同一局域网</option></select></label>
+            <label>机器狗 IP<input id="go2_ip" value="192.168.123.161"></label>
+            <label>设备密钥文件（选填）<input id="go2_key_file" placeholder="需要时填写本机文件路径"></label></div>
+          <div class="row"><button id="connect_go2" class="primary">连接 Go2</button><button id="disconnect_go2" class="soft">断开</button></div>
+          <div id="go2_volume_fields" class="row volume-row"><label class="grow">机身音量 0–10<input id="go2_volume" type="number" min="0" max="10" value="7"></label><button id="read_go2_volume" class="soft">读取</button><button id="set_go2_volume" class="soft">应用</button></div>
+          </div>
+        </div>
+      </div>
+      <div class="device mic">
+        <h3>🎙 收音 <span class="tip" tabindex="0" data-tip="默认用 Mac 的系统麦克风（系统设置 › 声音 › 输入）。可改用已识别的 Reachy USB 麦克风；Go2 机身收音待接入。每次录音最多 30 秒。">ⓘ</span></h3>
+        <div class="row mic-row"><label class="grow">录音设备<select id="microphone"><option value="">系统默认麦克风</option></select></label><button id="devices" class="soft">授权并读取麦克风列表</button></div>
+      </div>
+      </div>
+
+      <div class="settings-block" id="settings_model">
+      <div class="panel-head"><div class="title-row"><h2>本机模型配置</h2><span class="tip" tabindex="0" data-tip="密钥仅保存在本机个人目录，不同步到项目。录音发送千问识别，交流文字发送 DeepSeek，回复使用选定的统一声线。拍摄时不要停在这一页。">ⓘ</span></div></div>
+      <form id="settings" class="settings-grid">
+        <label>DeepSeek API 地址<input id="deepseek_url" type="url" required></label>
+        <label>对话模型<input id="deepseek_model" required></label>
+        <label class="wide">DeepSeek API Key<input id="deepseek_key" type="password" autocomplete="off" placeholder="不填则保留已有密钥"></label>
+        <label title="默认北京公共地址；新加坡或业务空间专属 API Host，请按密钥所属地域修改">千问／百炼 API 地址<input id="qwen_url" type="url" required></label>
+        <label>识别模型<input id="qwen_model" required></label>
+        <label class="wide">千问／百炼 API Key<input id="qwen_key" type="password" autocomplete="off" placeholder="不填则保留已有密钥"></label>
+        <label title="模型回复与人工临时文本共用选定声线；重复内容优先用本机缓存；切换后需保存配置">回复语音<select id="tts_engine"><option value="edge">晓晓（免费测试优先）</option><option value="qwen">千问语音（使用百炼额度）</option></select></label>
+        <label>千问语音模型<input id="qwen_tts_model"></label>
+        <label>千问音色<select id="qwen_tts_voice">
+          <optgroup label="标准 / 多语种女声">
+            <option value="Cherry">Cherry · 芊悦（阳光亲切女声 · 默认）</option>
+            <option value="Serena">Serena · 苏瑶（温柔女声）</option>
+            <option value="Maia">Maia · 四月（知性温柔女声）</option>
+            <option value="Katerina">Katerina · 卡捷琳娜（御姐女声）</option>
+            <option value="Jennifer">Jennifer · 詹妮弗（电影感美语女声）</option>
+            <option value="Momo">Momo · 茉兔（活泼搞怪女声）</option>
+            <option value="Vivian">Vivian · 十三（自信可爱女声）</option>
+            <option value="Chelsie">Chelsie · 千雪（二次元女声）</option>
+            <option value="Bella">Bella · 萌宝（童声 / 萝莉）</option>
+            <option value="Elias">Elias · 墨讲师（讲解风格）</option>
+          </optgroup>
+          <optgroup label="标准 / 多语种男声">
+            <option value="Ethan">Ethan · 晨煦（阳光温暖男声）</option>
+            <option value="Moon">Moon · 月白（率性帅气男声）</option>
+            <option value="Kai">Kai · 凯（舒缓磁性男声）</option>
+            <option value="Ryan">Ryan · 甜茶（张力戏感男声）</option>
+            <option value="Nofish">Nofish · 不吃鱼（轻松自然男声）</option>
+            <option value="Aiden">Aiden · 艾登（自然外语男声）</option>
+            <option value="Andre">Andre · 安德烈（沉稳磁性男声）</option>
+          </optgroup>
+          <optgroup label="外语风格（均支持多语种）">
+            <option value="Ono Anna">Ono Anna（日语风格女声）</option>
+            <option value="Sohee">Sohee（韩语风格女声）</option>
+            <option value="Emilien">Emilien（法语风格男声）</option>
+            <option value="Lenn">Lenn（德语风格男声）</option>
+            <option value="Bodega">Bodega（西班牙语风格男声）</option>
+            <option value="Sonrisa">Sonrisa（拉美西语女声）</option>
+            <option value="Dolce">Dolce（意大利语风格男声）</option>
+            <option value="Alek">Alek（俄语风格男声）</option>
+            <option value="Radio Gol">Radio Gol（葡语 / 解说男声）</option>
+          </optgroup>
+          <optgroup label="中文方言特色（兼支持多语种）">
+            <option value="Kiki">Kiki · 粤语阿清（女声）</option>
+            <option value="Rocky">Rocky · 粤语阿强（男声）</option>
+            <option value="Sunny">Sunny · 四川晴儿（女声）</option>
+            <option value="Eric">Eric · 四川程川（男声）</option>
+            <option value="Jada">Jada · 上海阿珍（女声）</option>
+            <option value="Dylan">Dylan · 北京晓东（男声）</option>
+            <option value="Li">Li · 南京老李（男声）</option>
+            <option value="Marcus">Marcus · 陕西秦川（男声）</option>
+            <option value="Peter">Peter · 天津李彼得（男声）</option>
+            <option value="Roy">Roy · 闽南阿杰（男声）</option>
+          </optgroup>
+        </select></label>
+        <label>千问语音地址（选填）<input id="qwen_tts_url" type="url" placeholder="默认沿用千问识别的地域"></label>
+        <h3 class="wide settings-sub">⚡ 实时通话 · 百炼 Qwen-Omni-Realtime <span class="tip" tabindex="0" data-tip="使用上面的百炼 Key。业务空间专属 API Host 填 wss://&lt;API Host&gt;/api-ws/v1/realtime，并使用同地域的百炼 Key。实时通话由 Qwen-Omni 回复和配音。">ⓘ</span></h3>
+        <label class="wide">实时通话地址<input id="realtime_url" type="url" placeholder="wss://dashscope.aliyuncs.com/api-ws/v1/realtime"></label>
+        <label>实时模型<input id="realtime_model" placeholder="qwen3.8-omni-flash-realtime"></label>
+        <label>实时音色<select id="realtime_voice">
+          <option value="">自动按模型默认（qwen3.8 / 3.5 用 Tina，其他用 Cherry）</option>
+          <optgroup label="Qwen3.8 / 3.5-Omni · 可爱 / 搞怪 / 甜萌">
+            <option value="Momo">Momo · 茉兔（撒娇搞怪女声）</option>
+            <option value="Cici">Cici · 绵绵（软糯活泼邻家妹妹）</option>
+            <option value="Qiao">Qiao · 小乔妹（台湾甜妹 · 个性俏皮）</option>
+            <option value="Cindy">Cindy · 林欣宜（台湾嗲甜小姐姐）</option>
+            <option value="Tina">Tina · 甜甜（温暖元气女声 · 默认）</option>
+          </optgroup>
+          <optgroup label="Qwen3.8 / 3.5-Omni · 温柔 / 知性 / 男声">
+            <option value="Liora Mira">Liora Mira · 清欢（温柔知性女声）</option>
+            <option value="Mia">Mia · 舒然（温柔治愈女声）</option>
+            <option value="Serena">Serena · 苏瑶（温柔小姐姐）</option>
+            <option value="Maia">Maia · 四月（知性温柔女声）</option>
+            <option value="Katerina">Katerina · 卡捷琳娜（御姐女声）</option>
+            <option value="Raymond">Raymond · 林川野（清亮青年男声）</option>
+            <option value="Evan">Evan · 江晨（年下奶狗男声）</option>
+            <option value="Zane">Zane · 泽恩（磁性成熟男声）</option>
+            <option value="Ryan">Ryan · 甜茶（戏感张力男声）</option>
+          </optgroup>
+          <optgroup label="萝莉 / 傲娇 / 旧版 Qwen3-Omni（视模型支持）">
+            <option value="Bella">Bella · 萌宝（小萝莉 · 视模型支持）</option>
+            <option value="Vivian">Vivian · 十三（拽拽可爱小暴躁 · 视模型支持）</option>
+            <option value="Cherry">Cherry · 芊悦（阳光亲切女声 · 旧版默认）</option>
+            <option value="Ethan">Ethan · 晨煦（阳光温暖男声 · 旧版）</option>
+            <option value="Chelsie">Chelsie · 千雪（二次元女声 · 仅旧版）</option>
+          </optgroup>
+        </select></label>
+        <div class="wide row"><button type="submit" class="primary">保存本机配置</button><p id="configured" class="hint"></p></div>
+      </form>
+      </div>
+
+      <div class="settings-block" id="settings_log">
+      <div class="panel-head"><div class="title-row"><h2>运行记录与验证状态</h2><span class="tip" tabindex="0" data-tip="每拍完一遍导出一次，记下第几遍、谁操作。">ⓘ</span></div><button id="export" class="primary">⬇ 导出事件 CSV</button></div>
+      <div id="events" class="event-list"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<dialog id="history_dialog" class="history" aria-labelledby="history_title">
+  <header class="history-head">
+    <div class="history-title"><h2 id="history_title">💬 对话记录</h2><p id="history_count" class="hint">同一份共享记忆</p></div>
+    <button type="button" id="history_close" class="icon-btn" aria-label="关闭对话记录">✕</button>
+  </header>
+  <div class="segmented history-filter" role="group" aria-label="按说话者筛选">
+    <button type="button" data-filter="all" class="active">全部 <b id="count_all">0</b></button>
+    <button type="button" data-filter="user">🙂 用户 <b id="count_user">0</b></button>
+    <button type="button" data-filter="reachy">🤖 Mini <b id="count_reachy">0</b></button>
+    <button type="button" data-filter="go2">🐕 Go2 <b id="count_go2">0</b></button>
+  </div>
+  <div id="turns" class="transcript" data-filter="all" aria-live="polite"><p class="hint turn-empty">建立场次后，说话或输入一条信息。</p></div>
+  <footer class="history-foot">更正或删除用户输入后，基于它的旧回复会退出上下文，不再交给模型。“源端已播完”不等于现场已听到。</footer>
+</dialog>
+<dialog id="team_dialog" class="studio-dialog" aria-labelledby="team_title">
+  <form id="team_form" method="dialog">
+    <h2 id="team_title">小组与参与者编号</h2>
+    <p class="hint">保存的方案和演绎记录都会带上这些编号。使用研究编号即可，不填姓名。</p>
+    <label>小组代号<input id="team_group" maxlength="24" placeholder="例如 G1" autocomplete="off"></label>
+    <label>参与者编号（1–3 个，用空格或逗号分开）<input id="team_members" maxlength="80" placeholder="例如 P01 P02 P03" autocomplete="off"></label>
+    <p id="team_error" class="form-error" role="alert"></p>
+    <div class="row dialog-actions"><button type="button" class="soft" id="team_cancel">取消</button><button type="submit" class="primary">确定</button></div>
+  </form>
+</dialog>
+<dialog id="robot_dialog" class="studio-dialog" aria-labelledby="robot_title">
+  <form id="robot_form" method="dialog">
+    <p class="eyebrow">用户请确认</p>
+    <h2 id="robot_title">在机器人上执行</h2>
+    <p id="robot_summary" class="robot-summary"></p>
+    <ul id="robot_checks" class="robot-checks"></ul>
+    <p id="robot_error" class="form-error" role="alert"></p>
+    <div class="row dialog-actions"><button type="button" class="soft" id="robot_cancel">取消</button><button type="submit" class="primary" id="robot_go">确认安全，开始执行</button></div>
+  </form>
+</dialog>
+<dialog id="save_dialog" class="studio-dialog" aria-labelledby="save_title">
+  <form id="save_form" method="dialog">
+    <h2 id="save_title">保存新版本</h2>
+    <label>这次改了什么？（可选，会写进研究记录）<textarea id="save_note" rows="2" maxlength="200" placeholder="例如：缩短 Go2 的停顿"></textarea></label>
+    <fieldset class="save-kind"><legend>这次修改来自</legend>
+      <label class="check"><input type="radio" name="save_kind" value="design" checked><span>小组的设计修改</span></label>
+      <label class="check"><input type="radio" name="save_kind" value="technical"><span>技术替代（因实现限制改用别的做法）</span></label>
+    </fieldset>
+    <div class="row dialog-actions"><button type="button" class="soft" id="save_cancel">取消</button><button type="submit" class="primary">保存版本</button></div>
+  </form>
+</dialog>
+<dialog id="studio_help_dialog" class="studio-dialog" aria-labelledby="studio_help_title">
+  <form method="dialog">
+    <h2 id="studio_help_title">编排设计怎么用</h2>
+    <ol class="help-steps">
+      <li><strong>写下想表达的意思。</strong>两个身体共用这一句，做法可以不同。</li>
+      <li><strong>从积木盒拼动作。</strong>点或拖进轨道；积木长短就是时长，拖右边缘可改；拖动积木换顺序。做不到的先放「💭 设想」。</li>
+      <li><strong>加声音。</strong>声音积木拖到声音轨，靠近动作的开头或结尾会自动对齐并跟着走。</li>
+      <li><strong>点积木微调。</strong>编辑区出现在该身体下方；自定义姿态用调控板摆，也可以录一段。</li>
+      <li><strong>播放对照。</strong>上方舞台同时或先后播放两个身体，可慢放。动画只是示意。</li>
+      <li><strong>同步情景与保存版本。</strong>点「💬 同步情景」将意图、语气与空间同步到左侧实时通话，点「▶ 双机运行」运行（实机模式下显示 🤖），每次保存都会留下新版本。</li>
+    </ol>
+    <p class="hint">预设动作按录好的样子执行，只能重复；自定义姿态的角度范围以实测为准。AI 工具只做转换和提问，不推荐、不评价，研究员可关闭。</p>
+    <div class="row dialog-actions"><button class="primary">知道了</button></div>
+  </form>
+</dialog>
+<dialog id="action_library_dialog" class="action-drawer" aria-labelledby="action_library_title">
+  <header class="al-head">
+    <div class="al-head-top">
+      <div class="grow-min">
+        <h2 id="action_library_title">动作库</h2>
+        <p class="hint" data-drawer-subtitle></p>
+      </div>
+      <button type="button" class="icon-btn" data-drawer-close aria-label="关闭动作库">✕</button>
+    </div>
+    <div class="al-preview-bar">
+      <div class="al-preview-fig" data-drawer-figure></div>
+      <div class="al-preview-meta">
+        <strong data-drawer-preview-title>点任意动作右侧的 ▶ 查看示意</strong>
+        <p class="hint" data-drawer-preview-sub></p>
+      </div>
+    </div>
+    <div class="al-filters">
+      <div class="al-search-row">
+        <div class="al-search-box">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <circle cx="7" cy="7" r="4.25"/><path d="m10 10 3 3"/>
+          </svg>
+          <input type="search" data-drawer-search aria-label="搜索动作" placeholder="搜索动作名称、部位或英文 ID…">
+        </div>
+        <div class="al-dur-group" role="group" aria-label="按时长筛选">
+          <button type="button" class="al-dur active" data-al-dur="all" aria-pressed="true">全部时长</button>
+          <button type="button" class="al-dur" data-al-dur="short" aria-pressed="false">≤3s</button>
+          <button type="button" class="al-dur" data-al-dur="medium" aria-pressed="false">3–7s</button>
+          <button type="button" class="al-dur" data-al-dur="long" aria-pressed="false">&gt;7s</button>
+        </div>
+      </div>
+      <div class="al-cats" data-drawer-categories role="group" aria-label="按动作形态分类"></div>
+      <div class="al-quick" data-drawer-quick></div>
+    </div>
+  </header>
+  <div class="al-scroll">
+    <div class="al-grid" data-drawer-grid></div>
+  </div>
+  <footer class="al-foot">
+    <span class="al-foot-status" data-drawer-status></span>
+    <div class="row">
+      <button type="button" class="soft" data-al-reset hidden>恢复默认 7 项</button>
+      <button type="button" class="primary" data-al-done>完成</button>
+    </div>
+  </footer>
+</dialog>
+<footer>默认电脑排练，连接恢复不自动发声或运动 · 工作坊模式：动作由人决定何时出现，Agent 不自主选择动作 · 朱文皓负责现场验证；Codex、Claude 协助工程实现。</footer>
+<script src="/static/recording.js"></script><script src="/static/workshop.js"></script><script src="/static/action-library.js"></script><script src="/static/motion.js"></script><script src="/static/console.js"></script><script src="/static/live.js"></script><script src="/static/controller.js"></script>
+<script src="/static/studio.js"></script><script src="/static/ui.js"></script><script src="/static/voicewave.js"></script><script type="module" src="/static/stage.js"></script>
+</body></html>

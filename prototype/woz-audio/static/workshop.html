@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双身体共享对话</title><link rel="stylesheet" href="/static/workshop.css"></head>
+<body>
+<header><div><p class="eyebrow">ONE COMPANION · TWO BODIES</p><h1>共享对话工作台</h1></div><button id="stop" class="danger">停止当前输出</button></header>
+<p id="notice" role="status">正在读取工作台状态…</p>
+<main>
+<aside>
+<section><h2>本机模型配置</h2><p class="hint">密钥仅保存在本机个人目录，不同步到项目。新语音会发送千问识别，交流文字发送 DeepSeek，回复使用下方选定的统一声线。</p>
+<form id="settings">
+<label>DeepSeek API 地址<input id="deepseek_url" type="url" required></label>
+<label>对话模型<input id="deepseek_model" required></label>
+<label>DeepSeek API Key<input id="deepseek_key" type="password" autocomplete="off" placeholder="不填则保留已有密钥"></label>
+<label>千问／百炼 API 地址<input id="qwen_url" type="url" required></label>
+<p class="hint">默认北京公共地址；新加坡或业务空间专属 API Host，请按密钥所属地域修改。</p>
+<label>识别模型<input id="qwen_model" required></label>
+<label>千问／百炼 API Key<input id="qwen_key" type="password" autocomplete="off" placeholder="不填则保留已有密钥"></label>
+<label>回复语音<select id="tts_engine"><option value="edge">晓晓（免费测试优先）</option><option value="qwen">千问语音（使用百炼额度）</option></select></label>
+<label>千问语音模型<input id="qwen_tts_model"></label>
+<label>千问音色<input id="qwen_tts_voice" placeholder="Cherry"></label>
+<label>千问语音地址（选填）<input id="qwen_tts_url" type="url" placeholder="默认沿用千问识别的地域"></label>
+<p class="hint">模型回复与人工临时文本共用选定声线。重复内容优先用本机缓存；切换后需保存配置。</p>
+<button type="submit" class="primary">保存本机配置</button><p id="configured" class="hint"></p>
+</form></section>
+<section><h2>设备音频</h2>
+<label>输出方式<select id="output_mode"><option value="preview">电脑排练（模拟身体）</option><option value="hardware">机器人机身</option></select></label>
+<button id="apply_output">应用输出方式</button>
+<div class="device"><h3>Reachy Mini · USB Lite</h3><p id="reachy_device" class="hint">未连接</p>
+<label>Reachy 播放方式<select id="reachy_audio_path"><option value="usb">指定 Reachy USB 声卡（推荐 Lite）</option><option value="daemon">本机服务文件播放（兼容）</option></select></label>
+<label>本机服务地址<input id="reachy_url" value="http://127.0.0.1:8000"></label>
+<div class="row"><button id="connect_reachy">连接 Reachy</button><button id="disconnect_reachy">断开</button></div>
+<label>机身音量 0–100<input id="reachy_volume" type="number" min="0" max="100" value="50"></label>
+<div class="row"><button id="read_reachy_volume">读取音量</button><button id="set_reachy_volume">应用音量</button></div>
+<p class="hint">Reachy 服务设置音量时会播放提示音。请先在 Control 中连接 USB／Lite。</p></div>
+<div class="device"><h3>Go2</h3><p id="go2_device" class="hint">未连接</p>
+<label>连接方式<select id="go2_network"><option value="wired">网线</option><option value="ap">AP 热点</option><option value="sta">同一局域网</option></select></label>
+<label>机器狗 IP<input id="go2_ip" value="192.168.123.161"></label>
+<label>设备密钥文件（选填）<input id="go2_key_file" placeholder="需要时填写本机文件路径"></label>
+<div class="row"><button id="connect_go2">连接 Go2</button><button id="disconnect_go2">断开</button></div>
+<label>机身音量 0–10<input id="go2_volume" type="number" min="0" max="10" value="7"></label>
+<div class="row"><button id="read_go2_volume">读取音量</button><button id="set_go2_volume">应用音量</button></div></div>
+<p class="hint">连接和改输出方式不会自动发声。机器人模式只向当前身体发送语音，不改从电脑播放。</p>
+</section>
+<section><h2>建立场次</h2><label>小组／测试代号<input id="group" value="TEST" maxlength="40"></label>
+<button id="new">建立新场次，清空当前会话</button><p id="session" class="hint"></p>
+</section>
+</aside>
+<div class="workspace">
+<section>
+<div class="row"><h2>当前身体 <span id="body">—</span></h2><span id="state" class="pill"></span></div>
+<p id="output_description" class="simulation">正在读取当前输出方式…</p>
+<div class="row"><button id="reachy">切到 Reachy 并接着聊</button><button id="go2">切到 Go2 并接着聊</button><button id="pause">暂停</button></div>
+<p id="mode" class="hint"></p>
+</section>
+<section>
+<h2>同一份对话记忆</h2><div id="turns" aria-live="polite"><p class="hint">建立场次后，说话或输入一条信息。</p></div>
+<form id="input"><label>用户输入<textarea id="text" rows="2" maxlength="2000" placeholder="例如：最近在剪一部短片，想讨论片头的节奏。"></textarea></label>
+<div class="row"><button id="send" type="submit" class="primary">提交用户输入</button><button id="record" type="button">开始录音</button><button id="retry" type="button">基于当前记忆重试回复</button></div></form>
+<p class="hint">录音最多 30 秒，结束后自动识别并回复。浏览器使用当前选择的麦克风；可选电脑或已识别的 Reachy USB 麦克风。Go2 机身收音待接入。</p>
+<label>录音设备<select id="microphone"><option value="">系统默认麦克风</option></select></label>
+<button id="devices">授权并读取麦克风列表</button>
+<div class="row"><button id="play" hidden>播放当前回复</button><button id="confirm_audible" hidden>确认这句来自机身并已播完</button><span id="voice" class="hint">统一声线：正在读取</span></div>
+</section>
+<section>
+<div class="row"><h2>人工接管保底</h2><button id="takeover">进入 WoZ 接管</button><button id="resume">恢复模型模式</button></div>
+<div id="manual_area" hidden><label>人工回复<textarea id="manual_text" rows="2" maxlength="500"></textarea></label><button id="manual">发送人工回复</button></div>
+<p class="hint">模型失败时保持失败状态，等待重试或接管，不会暗中改成人工回复。</p>
+</section>
+<section><div class="row"><h2>运行记录</h2><button id="export">导出事件 CSV</button></div><div id="events"></div></section>
+</div>
+</main>
+<footer>朱文皓负责原型需求、设备联调与现场验证；Codex 协助实现。当前页面不发送机器人动作。</footer>
+<script src="/static/recording.js"></script>
+<script src="/static/workshop.js"></script></body></html>

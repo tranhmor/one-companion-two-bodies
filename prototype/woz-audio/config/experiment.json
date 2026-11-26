@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "status": "示例话术，正式实验前由团队审定；非已确认实验脚本",
+  "language": "zh-CN",
+  "voice": "",
+  "speech_rate": 0,
+  "stage_seconds": {"desk": 480, "walk": 360, "return": 120, "questionnaire": 120},
+  "presets": [
+    {"id": "hello", "label": "开始相处", "text": "你好，我会在这里陪着你。你可以和我说话，也可以安静地做自己的事。"},
+    {"id": "ack", "label": "简短回应", "text": "嗯，我在听。"},
+    {"id": "quiet", "label": "安静陪伴", "text": "好，我就在这里陪着你。"},
+    {"id": "walk", "label": "准备步行", "text": "我们可以一起走一会儿。你想安静地走也可以。"},
+    {"id": "back", "label": "回到桌前", "text": "我们回来了。我会继续在这里陪着你。"},
+    {"id": "pause", "label": "回应暂停请求", "text": "好的，我先安静下来。"},
+    {"id": "resume", "label": "恢复互动", "text": "我在这里。你想说话的时候，可以继续。"},
+    {"id": "end", "label": "结束本轮", "text": "谢谢你和我一起度过这段时间。"}
+  ]
+}

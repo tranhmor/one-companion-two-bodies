@@ -1,0 +1,13 @@
+.DS_Store
+.venv*/
+__pycache__/
+.pytest_cache/
+runtime/
+models/
+.env
+.env.*
+!.env.example
+*.private.json
+*.key
+*.pem
+*.log

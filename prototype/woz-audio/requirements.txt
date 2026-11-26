@@ -1,0 +1,4 @@
+aiohttp==3.12.15
+aiortc==1.14.0
+av==16.0.1
+sounddevice==0.5.2

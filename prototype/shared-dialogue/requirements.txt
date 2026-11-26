@@ -1,0 +1,3 @@
+# Reuse the already validated shared Python 3.10 dependency set.
+-r ../woz-audio/requirements-lock-windows-py310.txt
+pydantic==2.10.6

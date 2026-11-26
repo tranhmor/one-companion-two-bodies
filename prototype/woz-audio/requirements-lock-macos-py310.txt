@@ -1,0 +1,59 @@
+# macOS (Apple Silicon) + Python 3.10 lock for woz-audio and shared-dialogue.
+# Generated 2026-11-07 from a working venv. Versions match requirements-lock-windows-py310.txt;
+# PyAudio is omitted: the Go2 driver declares it, but none of the modules this project imports use it.
+# Install: python3.10 -m venv .venv && .venv/bin/pip install --no-deps -r requirements-lock-macos-py310.txt
+aiohappyeyeballs==2.7.1
+aiohttp==3.12.15
+aioice==0.10.2
+aiortc==1.14.0
+aiosignal==1.4.0
+async-timeout==5.0.1
+attrs==26.1.0
+av==16.0.1
+bidict==0.23.1
+blinker==1.9.0
+certifi==2026.7.22
+cffi==2.1.1
+charset-normalizer==3.5.2
+click==8.5.0
+cryptography==50.0.2
+curl_cffi==0.16.3
+dnspython==2.8.0
+edge-tts==7.3.1
+Flask==3.1.3
+Flask-SocketIO==5.7.0
+frozenlist==1.8.0
+google-crc32c==1.9.0
+h11==0.16.0
+idna==3.20
+ifaddr==0.2.0
+itsdangerous==2.2.0
+Jinja2==3.1.6
+lz4==4.4.5
+MarkupSafe==3.0.4
+multidict==6.9.1
+numpy==2.2.6
+opencv-python==5.0.0.93
+packaging==26.3
+propcache==0.5.4
+pycparser==3.11
+pycryptodome==4.0.0
+pydub==0.25.1
+pyee==13.0.1
+pylibsrtp==1.0.0
+pyOpenSSL==26.4.0
+python-engineio==4.14.0
+python-socketio==5.17.0
+requests==2.34.2
+sherpa-onnx-core==1.13.8
+sherpa_onnx==1.13.8
+simple-websocket==1.1.0
+sounddevice==0.5.2
+tabulate==0.9.0
+typing_extensions==4.16.0
+unitree_webrtc_connect @ git+https://github.com/legion1581/unitree_webrtc_connect.git@e0abc5780761539eff89a382a79319e5cf6ad1f4
+urllib3==2.8.0
+wasmtime==49.0.0
+Werkzeug==3.1.9
+wsproto==1.3.2
+yarl==1.25.1
